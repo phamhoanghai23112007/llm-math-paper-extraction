@@ -1,0 +1,36 @@
+# secrets
+.env
+.env copy
+*.env
+
+# environments
+.venv/
+.venv-pipeline/
+.conda/
+bin/
+
+# python
+__pycache__/
+*.pyc
+
+# os
+.DS_Store
+
+# large generated data
+src/output/
+src/crops_output/
+review_backend/data/
+
+# backups / scratch dirs
+*.bak
+*.bak_*
+**/*.bak_*
+
+# jupyter
+.ipynb_checkpoints/
+
+# research data (not redistributable)
+data/
+output/
+src/prompts/few_shot_images/
+eval/eval_results.csv

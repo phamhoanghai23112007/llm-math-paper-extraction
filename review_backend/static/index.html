@@ -1,0 +1,1091 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>MWP extraction review</title>
+<script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+<script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<style>
+  :root{
+    --bg:#eeede7; --surface:#fcfbf9; --ink:#23241f; --muted:#6e6f66;
+    --line:#e3e1d8; --line2:#d3d1c6; --accent:#0f6e56; --accent-bg:#e1f5ee;
+    --low:#b5302a; --low-bg:#f8e9e7; --warn:#a66a0e; --warn-bg:#f7eed9;
+    /* category "pens" — one per region type */
+    --model:#0f6e56; --model-bg:#e1f5ee;
+    --calc:#a66a0e;  --calc-bg:#f7eed9;
+    --answer:#403c8c; --answer-bg:#ebeaf6;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+    --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:14px;line-height:1.5}
+  button{font-family:inherit;font-size:13px;cursor:pointer}
+  input,select,textarea{font-family:inherit;font-size:13px}
+  code,.mono{font-family:var(--mono)}
+
+  .topbar{display:flex;align-items:center;gap:14px;padding:10px 18px;background:var(--surface);
+    border-bottom:1px solid var(--line);position:sticky;top:0;z-index:10;flex-wrap:wrap}
+  .topbar .title{font-weight:600;font-size:15px;letter-spacing:-0.01em}
+  .topbar .spacer{flex:1}
+  .topbar label{color:var(--muted);font-size:12px;margin-right:6px}
+  .topbar select{padding:6px 8px;border:1px solid var(--line2);border-radius:6px;background:var(--surface);min-width:150px}
+  .meta-info{color:var(--muted);font-size:12px}
+
+  .layout{display:flex;align-items:flex-start;gap:0;min-height:calc(100vh - 52px)}
+  .rail{width:210px;flex:none;border-right:1px solid var(--line);background:var(--surface);
+    padding:10px;position:sticky;top:52px;height:calc(100vh - 52px);overflow:auto}
+  .rail h3{font-size:11px;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);margin:6px 4px 8px}
+  .rail-item{display:flex;align-items:center;gap:8px;padding:7px 9px;border-radius:7px;cursor:pointer;
+    border:1px solid transparent;margin-bottom:2px}
+  .rail-item:hover{background:var(--bg)}
+  .rail-item.active{background:var(--accent-bg);border-color:#bfe6d8}
+  .rail-item .pid{font-weight:500}
+  .rail-item .badges{margin-left:auto;display:flex;gap:5px}
+
+  .main{flex:1;padding:18px 22px;max-width:920px}
+  .crumbs{color:var(--muted);font-size:12px;margin-bottom:14px}
+  .empty{color:var(--muted);padding:40px 0;text-align:center}
+
+  .card{background:var(--surface);border:1px solid var(--line);border-radius:10px;margin-bottom:16px;overflow:hidden}
+  .card-head{display:flex;align-items:center;gap:10px;padding:11px 14px;border-bottom:1px solid var(--line);background:#fbfaf7}
+  .card-head .rid{font-family:var(--mono);font-weight:600;font-size:13px}
+  .card-head .rtype{color:var(--muted);font-size:12px}
+  .card-head .head-right{margin-left:auto;display:flex;align-items:center;gap:8px}
+  .card-body{display:flex;gap:16px;padding:14px}
+  .crop-pane{width:300px;flex:none}
+  .crop-pane img{width:100%;border:1px solid var(--line2);border-radius:6px;background:#fff;display:block}
+  .crop-pane .crop-cap{color:var(--muted);font-size:11px;margin-top:5px;font-family:var(--mono);word-break:break-all}
+  .form-pane{flex:1;min-width:0}
+
+  .pill{display:inline-flex;align-items:center;gap:5px;font-size:11px;padding:2px 8px;border-radius:20px;font-weight:500}
+  .pill.verified{background:var(--accent-bg);color:var(--accent)}
+  .pill.low{background:var(--low-bg);color:var(--low)}
+  .pill.warn{background:var(--warn-bg);color:var(--warn)}
+  .pill.muted{background:var(--bg);color:var(--muted)}
+
+  .meter{display:inline-flex;align-items:center;gap:6px}
+  .meter .track{width:42px;height:6px;border-radius:3px;background:var(--line);overflow:hidden}
+  .meter .fill{height:100%}
+  .meter .val{font-family:var(--mono);font-size:11px}
+
+  .field{margin-bottom:10px}
+  .field>label{display:block;font-size:12px;color:var(--muted);margin-bottom:3px}
+  .field input[type=text],.field input[type=number],.field select,.field textarea{
+    width:100%;padding:6px 8px;border:1px solid var(--line2);border-radius:6px;background:var(--surface)}
+  .field textarea{resize:vertical;min-height:48px;font-family:var(--mono);font-size:12px}
+  .row{display:flex;gap:10px}
+  .row>.field{flex:1}
+  .chk{display:flex;align-items:center;gap:6px;font-size:13px}
+  .chk input{width:auto}
+  .subhead{font-size:12px;font-weight:600;color:var(--ink);margin:12px 0 6px;text-transform:uppercase;letter-spacing:0.03em;font-size:11px}
+  .nested{border:1px solid var(--line);border-radius:8px;padding:10px;background:#fbfaf7;margin-bottom:8px}
+  .nested .nlabel{font-size:11px;color:var(--muted);margin-bottom:6px;font-family:var(--mono)}
+
+  .json-ed textarea{width:100%;min-height:130px;font-family:var(--mono);font-size:12px;
+    border:1px solid var(--line2);border-radius:6px;padding:8px}
+  .json-ed.invalid textarea{border-color:var(--low);background:var(--low-bg)}
+  .json-err{color:var(--low);font-size:11px;margin-top:4px;font-family:var(--mono)}
+  .json-tools{display:flex;gap:8px;margin-top:6px}
+
+  .actions{display:flex;align-items:center;gap:10px;padding:10px 14px;border-top:1px solid var(--line);background:#fbfaf7}
+  .btn{padding:7px 14px;border:1px solid var(--line2);border-radius:7px;background:var(--surface)}
+  .btn:hover{background:var(--bg)}
+  .btn.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+  .btn.primary:hover{background:#0c5a47}
+  .btn:disabled{opacity:.5;cursor:not-allowed}
+  .btn.ghost{border-color:transparent}
+  .save-msg{font-size:12px}
+  .save-msg.ok{color:var(--accent)}
+  .save-msg.err{color:var(--low)}
+  .errlist{margin:6px 0 0;padding:8px 14px;background:var(--low-bg);border-top:1px solid #f0c0c0}
+  .errlist div{font-size:12px;color:var(--low);font-family:var(--mono)}
+
+  .list-tools{display:flex;gap:8px;margin:6px 0 10px}
+  .mini{padding:4px 9px;font-size:12px;border:1px solid var(--line2);border-radius:6px;background:var(--surface)}
+  .calc-item{border:1px solid var(--line);border-radius:8px;padding:10px;margin-bottom:10px;background:#fbfaf7}
+  .calc-item .ci-head{display:flex;align-items:center;margin-bottom:8px}
+  .calc-item .ci-head .ci-t{font-size:11px;color:var(--muted);font-family:var(--mono)}
+
+  .pageimg{max-width:100%;max-height:600px;object-fit:contain;border:1px solid var(--line2);
+    border-radius:8px;background:#fff;display:block}
+  details.page-d{margin-bottom:14px}
+  details.page-d>summary{cursor:pointer;color:var(--muted);font-size:12px;margin-bottom:8px;user-select:none}
+  .probtools{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+  .gt-view{margin-top:0}
+  .gt-body{margin-top:8px;border:1px solid var(--line);border-radius:8px;background:#fbfaf7;padding:10px}
+  .gt-prov{font-size:11px;color:var(--muted);margin-bottom:6px;font-family:var(--mono);word-break:break-all}
+  .gt-json{font-family:var(--mono);font-size:11px;white-space:pre-wrap;word-break:break-word;
+    max-height:380px;overflow:auto;margin:0;color:var(--ink)}
+  .nocrop{width:100%;min-height:120px;border:1px dashed var(--line2);border-radius:6px;background:#fbfaf7;
+    display:flex;align-items:center;justify-content:center;text-align:center;color:var(--muted);
+    font-size:12px;padding:14px}
+  .addbar{display:flex;align-items:center;gap:8px;margin-bottom:14px}
+  .seedbar{display:flex;align-items:center;gap:10px;margin-bottom:12px;padding:10px 12px;
+    background:var(--warn-bg);border:1px solid #e8d3a8;border-radius:8px;font-size:13px;color:var(--warn)}
+  .seedbar select{padding:5px 8px;border:1px solid var(--line2);border-radius:6px}
+  .mode-toggle{display:flex;justify-content:flex-end;margin-bottom:8px}
+  .warnline{font-size:12px;color:var(--warn);background:var(--warn-bg);border:1px solid #e8d3a8;
+    border-radius:6px;padding:6px 10px;margin-bottom:8px}
+
+  /* ── side-by-side review: pinned page + form ledger ───────────────────── */
+  .pv-split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.12fr);gap:20px;align-items:start}
+  .ledger{min-width:0}
+  .main{max-width:1200px}
+  .page-pane{position:sticky;top:60px;align-self:start}
+  .page-head{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+  .page-title{font-size:12px;color:var(--muted);font-family:var(--mono)}
+  .page-tabs{display:flex;gap:4px;margin-left:auto}
+  .page-tab{padding:3px 10px;border:1px solid var(--line2);border-radius:6px;background:var(--surface);
+    font-size:12px;color:var(--muted)}
+  .page-tab.on{background:var(--accent-bg);border-color:#bfe6d8;color:var(--accent)}
+  .page-frame{position:relative;border:1px solid var(--line2);border-radius:8px;background:#fff;
+    overflow:hidden;height:560px;display:flex;align-items:center;justify-content:center}
+  .page-frame img{max-width:100%;max-height:100%;object-fit:contain;transform-origin:center center;
+    user-select:none;-webkit-user-drag:none;transition:transform .12s ease}
+  .page-frame.grab{cursor:grab}
+  .page-frame.grabbing{cursor:grabbing}
+  .page-frame.grabbing img{transition:none}
+  .page-zoom{display:flex;align-items:center;gap:6px;margin-top:8px}
+  .page-zoom .zbtn{width:28px;height:26px;border:1px solid var(--line2);border-radius:6px;background:var(--surface);
+    display:inline-flex;align-items:center;justify-content:center;font-size:15px;line-height:1;color:var(--ink)}
+  .page-zoom .zbtn:hover{background:var(--bg)}
+  .page-zoom .zlbl{font-size:11px;color:var(--muted);font-family:var(--mono);min-width:46px;text-align:center}
+  .page-zoom .zhint{margin-left:auto;font-size:11px;color:var(--muted)}
+  .page-legend{display:flex;gap:14px;margin-top:10px;flex-wrap:wrap}
+  .page-legend span{font-size:11px;color:var(--muted);display:inline-flex;align-items:center;gap:5px}
+  .legend-dot{width:9px;height:9px;border-radius:2px;display:inline-block}
+
+  /* ── crop box editor overlay ──────────────────────────────────────────── */
+  .page-stage{position:relative;display:inline-block;height:100%;max-width:100%;
+    transform-origin:center center;transition:transform .12s ease;line-height:0}
+  .page-frame.grabbing .page-stage{transition:none}
+  .page-stage>img.page-img{display:block;max-width:100%;max-height:100%;object-fit:contain;
+    user-select:none;-webkit-user-drag:none}
+  .crop-layer{position:absolute;inset:0;overflow:visible}
+  .crop-layer.drawing{cursor:crosshair}
+  .crop-box{position:absolute;border:1.5px solid var(--muted);border-radius:2px;
+    box-sizing:border-box;pointer-events:none}
+  .crop-box .crop-tag{position:absolute;top:-15px;left:-1.5px;font-size:9px;line-height:1;
+    font-family:var(--mono);padding:2px 4px;border-radius:3px;white-space:nowrap;
+    background:var(--muted);color:#fff;opacity:.9}
+  .crop-box.t-model{border-color:var(--model)} .crop-box.t-model .crop-tag{background:var(--model)}
+  .crop-box.t-calc{border-color:var(--calc)}   .crop-box.t-calc .crop-tag{background:var(--calc)}
+  .crop-box.t-answer{border-color:var(--answer)} .crop-box.t-answer .crop-tag{background:var(--answer)}
+  .crop-box.context{opacity:.4;border-style:dashed}
+  .crop-box.active{border-width:2px;pointer-events:auto;cursor:move;
+    box-shadow:0 0 0 9999px rgba(35,36,31,.16)}
+  .crop-handle{position:absolute;width:11px;height:11px;background:var(--surface);
+    border:1.5px solid var(--ink);border-radius:2px;pointer-events:auto}
+  .crop-handle:hover{background:var(--accent);border-color:var(--accent)}
+  .ch-nw{left:-6px;top:-6px;cursor:nwse-resize}  .ch-ne{right:-6px;top:-6px;cursor:nesw-resize}
+  .ch-sw{left:-6px;bottom:-6px;cursor:nesw-resize} .ch-se{right:-6px;bottom:-6px;cursor:nwse-resize}
+  .ch-n{left:50%;top:-6px;margin-left:-5.5px;cursor:ns-resize}
+  .ch-s{left:50%;bottom:-6px;margin-left:-5.5px;cursor:ns-resize}
+  .ch-w{left:-6px;top:50%;margin-top:-5.5px;cursor:ew-resize}
+  .ch-e{right:-6px;top:50%;margin-top:-5.5px;cursor:ew-resize}
+  .crop-toolbar{display:flex;align-items:center;gap:8px;margin-top:8px;padding:8px 10px;
+    background:var(--accent-bg);border:1px solid #bfe6d8;border-radius:8px;font-size:12px}
+  .crop-toolbar .ct-label{font-family:var(--mono);color:var(--accent);font-weight:600}
+  .crop-toolbar .spacer{flex:1}
+  .crop-draw-hint{color:var(--muted);font-size:11px}
+  .btn.tiny{padding:4px 10px;font-size:12px}
+  .card.editing-crop{box-shadow:0 0 0 2px var(--accent) inset}
+
+  /* region card chrome: type stripe + low-confidence emphasis + crop thumb */
+  .card{border-left:3px solid var(--line2)}
+  .card.t-model{border-left-color:var(--model)}
+  .card.t-calc{border-left-color:var(--calc)}
+  .card.t-answer{border-left-color:var(--answer)}
+  .card.flagged{border-color:var(--low)}
+  .card.flagged .card-head{background:var(--low-bg)}
+  .card-body{display:block;padding:14px}
+  .crop-thumb{width:58px;height:46px;flex:none;border:1px solid var(--line2);border-radius:6px;background:#fff;
+    overflow:hidden;display:flex;align-items:center;justify-content:center}
+  .crop-thumb img{width:100%;height:100%;object-fit:cover;display:block}
+  .crop-thumb.empty{font-size:9px;color:var(--muted);text-align:center;padding:3px;line-height:1.2;font-family:var(--mono)}
+  .flagbadge{display:inline-flex;align-items:center;gap:4px;font-size:11px;color:var(--low);font-weight:500}
+  .pill.tmodel{background:var(--model-bg);color:var(--model)}
+  .pill.tcalc{background:var(--calc-bg);color:var(--calc)}
+  .pill.tanswer{background:var(--answer-bg);color:var(--answer)}
+
+  /* rail progress: "what's left to verify" */
+  .rail-prog{margin:2px 4px 12px;font-size:11px;color:var(--muted)}
+  .rail-prog .ptrack{height:5px;border-radius:3px;background:var(--line);overflow:hidden;margin-top:5px}
+  .rail-prog .pfill{height:100%;background:var(--accent)}
+
+  @media (max-width:1000px){
+    .pv-split{grid-template-columns:1fr;gap:14px}
+    .page-pane{position:static}
+    .page-frame{height:380px}
+    .main{max-width:none}
+  }
+  @media (max-width:760px){
+    .layout{flex-direction:column}
+    .rail{width:auto;position:static;height:auto;border-right:none;border-bottom:1px solid var(--line)}
+  }
+  :focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+  @media (prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel" data-presets="react">
+const {useState,useEffect,useCallback,useRef} = React;
+const e = React.createElement;
+
+const api = async (path, opts={}) => {
+  const res = await fetch(path, {headers:{'Content-Type':'application/json'}, ...opts});
+  let data=null; try{ data=await res.json(); }catch(_){}
+  return {ok:res.ok, status:res.status, data};
+};
+const qs = (o)=>Object.entries(o).map(([k,v])=>`${k}=${encodeURIComponent(v)}`).join('&');
+const bust = (url,v)=> url ? (url + (url.includes('?')?'&':'?') + 'v=' + (v||0)) : url;
+const numOrNull=(v)=>{ if(v===''||v==null) return null; const n=parseInt(v,10); return Number.isNaN(n)?v:n; };
+const floatOrNull=(v)=>{ if(v===''||v==null) return null; const n=parseFloat(v); return Number.isNaN(n)?v:n; };
+
+const MODEL_TYPES=['part-whole-2p','comparison-as','part-whole-md','comparison-md','comparison-as-sum','comparison-md-sum','combination','unclear'];
+const nestedKey=(t)=>t.replace(/-/g,'_');
+const blankPart=()=>({value:'',label:'',has_bracket:'yes'});
+const blankBar=()=>({value:'',label:'',has_bracket:'yes'});
+const blankDiff=()=>({value:'',has_bracket:'yes'});   // ModelDiff — no label
+const blankSum =()=>({value:'',has_bracket:'yes'});   // ModelSum  — no label
+const MODEL_TEMPLATES={
+  'part-whole-2p':()=>({part_whole_2p:{type:'part-whole-2p',parts:[blankPart(),blankPart()],whole:{value:'',has_bracket:'yes'},shorter:'first part'}}),
+  'comparison-as':()=>({comparison_as:{type:'comparison-as',bars:[blankBar(),blankBar()],diff:blankDiff(),shorter:'top'}}),
+  'part-whole-md':()=>({part_whole_md:{type:'part-whole-md',unit_size:blankPart(),unit_num:{value:'',label:''},whole:{value:'',has_bracket:'yes'}}}),
+  'comparison-md':()=>({comparison_md:{type:'comparison-md',bars:[blankBar(),blankBar()],times:{value:''},shorter:'top'}}),
+  'comparison-as-sum':()=>({comparison_as_sum:{type:'comparison-as-sum',bars:[blankBar(),blankBar()],diff:blankDiff(),shorter:'top',sum:blankSum()}}),
+  'comparison-md-sum':()=>({comparison_md_sum:{type:'comparison-md-sum',bars:[blankBar(),blankBar()],times:{value:''},shorter:'top',sum:blankSum()}}),
+  'combination':()=>({combination:{type:'combination',constituents:[]}}),
+  'unclear':()=>({unclear:{type:'unclear'}}),
+};
+
+function nextAddedId(existingIds, rtype){
+  let max=0;
+  existingIds.forEach(id=>{ const m=id.match(new RegExp('^'+rtype+'_added_(\\d+)$')); if(m) max=Math.max(max,parseInt(m[1],10)); });
+  return rtype+'_added_'+(max+1);
+}
+function blankExtractionFor(rtype, rid){
+  if(rtype==='model') return {problem_id:0,region_id:rid,model_type:'part-whole-2p',confidence:0,notes:'',...MODEL_TEMPLATES['part-whole-2p']()};
+  if(rtype==='calculation') return {problem_id:0,region_id:rid,notes:'',calculations:[]};
+  return {problem_id:0,region_id:rid,has_answer:false,answer_text:'',answer_value:null,
+    answers:[],raw_output:'',confidence:0,notes:null};
+}
+function draftRegion(rtype, rid){
+  return {region_id:rid,region_type:rtype,crop_url:null,box_norm:null,llm_box_norm:null,
+          extraction:blankExtractionFor(rtype,rid),flags:[],fallback_match:false,
+          missing_extraction:false,verified:false,in_ground_truth:false,added:true,is_draft:true};
+}
+
+// ── small presentational components ───────────────────────────────────────
+function Meter({value, threshold}){
+  const v = (value==null)?0:value;
+  const low = value!=null && value < threshold;
+  const color = low? 'var(--low)' : (v<0.8? 'var(--warn)':'var(--accent)');
+  return e('span',{className:'meter'},
+    e('span',{className:'track'}, e('span',{className:'fill',style:{width:`${Math.round(v*100)}%`,background:color}})),
+    e('span',{className:'val',style:{color}}, value==null?'—':value.toFixed(2)));
+}
+function Field({label, children}){ return e('div',{className:'field'}, e('label',null,label), children); }
+function Txt({label,value,onChange}){ return e(Field,{label}, e('input',{type:'text',value:value??'',onChange:ev=>onChange(ev.target.value)})); }
+function Num({label,value,onChange}){ return e(Field,{label}, e('input',{type:'number',value:(value??''),onChange:ev=>onChange(ev.target.value)})); }
+function Sel({label,value,onChange,options}){ return e(Field,{label},
+  e('select',{value:value??'',onChange:ev=>onChange(ev.target.value)},
+    options.map(o=> e('option',{key:String(o.value),value:o.value}, o.label)))); }
+function Chk({label,value,onChange}){ return e('label',{className:'chk'},
+  e('input',{type:'checkbox',checked:!!value,onChange:ev=>onChange(ev.target.checked)}), label); }
+
+function JsonEditor({label, value, fieldKey, registerError, onChange}){
+  const [text,setText]=useState(()=>JSON.stringify(value??null,null,2));
+  const [err,setErr]=useState(null);
+  useEffect(()=>{ setText(JSON.stringify(value??null,null,2)); setErr(null); registerError(fieldKey,null); },[value]);
+  const handle=(t)=>{ setText(t);
+    try{ const p=JSON.parse(t); setErr(null); registerError(fieldKey,null); onChange(p); }
+    catch(ex){ setErr(ex.message); registerError(fieldKey, ex.message); } };
+  const fmt=()=>{ try{ setText(JSON.stringify(JSON.parse(text),null,2)); setErr(null); registerError(fieldKey,null);}catch(_){} };
+  return e('div',{className:'field'},
+    label && e('label',null,label),
+    e('div',{className:'json-ed'+(err?' invalid':'')},
+      e('textarea',{value:text,spellCheck:false,onChange:ev=>handle(ev.target.value)}),
+      err && e('div',{className:'json-err'}, err),
+      e('div',{className:'json-tools'}, e('button',{className:'mini',onClick:fmt},'Format'))));
+}
+
+// ── model sub-forms ───────────────────────────────────────────────────────
+function PartEditor({obj,onSet,withBracket=true,withLabel=true}){
+  return e('div',{className:'row'},
+    e(Txt,{label:'value',value:obj.value,onChange:v=>onSet(o=>o.value=v)}),
+    withLabel && e(Txt,{label:'label',value:obj.label,onChange:v=>onSet(o=>o.label=v)}),
+    withBracket && e(Sel,{label:'bracket',value:obj.has_bracket,onChange:v=>onSet(o=>o.has_bracket=v),
+      options:[{value:'yes',label:'yes'},{value:'no',label:'no'}]}));
+}
+// Renders the structured fields for one of the FOUR simple model types.
+// `body` is the type object (e.g. {type, parts, whole}); `setBody(mut)` mutates it.
+// Reused both at top level and inside combination constituents.
+function SimpleModelBody({type, body, setBody}){
+  const setN=setBody;
+  if(type==='part-whole-2p') return e('div',null,
+    e('div',{className:'subhead'},'parts'),
+    body.parts.map((p,i)=> e('div',{className:'nested',key:i},
+      e('div',{className:'nlabel'},`part ${i+1}`),
+      e(PartEditor,{obj:p,onSet:(m)=>setN(b=>m(b.parts[i]))}))),
+    e('div',{className:'subhead'},'whole'),
+    e('div',{className:'nested'},
+      e('div',{className:'row'},
+        e(Txt,{label:'value',value:body.whole.value,onChange:v=>setN(b=>b.whole.value=v)}),
+        e(Sel,{label:'bracket',value:body.whole.has_bracket,onChange:v=>setN(b=>b.whole.has_bracket=v),
+          options:[{value:'yes',label:'yes'},{value:'no',label:'no'}]}))),
+    e(Sel,{label:'shorter',value:body.shorter,onChange:v=>setN(b=>b.shorter=v),
+      options:[{value:'first part',label:'first part'},{value:'second part',label:'second part'}]}));
+  if(type==='comparison-as') return e('div',null,
+    e('div',{className:'subhead'},'bars'),
+    body.bars.map((p,i)=> e('div',{className:'nested',key:i},
+      e('div',{className:'nlabel'},`bar ${i+1}`),
+      e(PartEditor,{obj:p,onSet:(m)=>setN(b=>m(b.bars[i]))}))),
+    e('div',{className:'subhead'},'diff'),
+    e('div',{className:'nested'}, e(PartEditor,{obj:body.diff,withLabel:false,onSet:(m)=>setN(b=>m(b.diff))})),
+    e(Sel,{label:'shorter',value:body.shorter,onChange:v=>setN(b=>b.shorter=v),
+      options:[{value:'top',label:'top'},{value:'bottom',label:'bottom'}]}));
+  if(type==='part-whole-md') return e('div',null,
+    e('div',{className:'subhead'},'unit size'),
+    e('div',{className:'nested'}, e(PartEditor,{obj:body.unit_size,onSet:(m)=>setN(b=>m(b.unit_size))})),
+    e('div',{className:'subhead'},'unit num'),
+    e('div',{className:'nested'}, e('div',{className:'row'},
+      e(Txt,{label:'value',value:body.unit_num.value,onChange:v=>setN(b=>b.unit_num.value=v)}),
+      e(Txt,{label:'label',value:body.unit_num.label,onChange:v=>setN(b=>b.unit_num.label=v)}))),
+    e('div',{className:'subhead'},'whole'),
+    e('div',{className:'nested'}, e('div',{className:'row'},
+      e(Txt,{label:'value',value:body.whole.value,onChange:v=>setN(b=>b.whole.value=v)}),
+      e(Sel,{label:'bracket',value:body.whole.has_bracket,onChange:v=>setN(b=>b.whole.has_bracket=v),
+        options:[{value:'yes',label:'yes'},{value:'no',label:'no'}]}))));
+  if(type==='comparison-md') return e('div',null,
+    e('div',{className:'subhead'},'bars'),
+    body.bars.map((p,i)=> e('div',{className:'nested',key:i},
+      e('div',{className:'nlabel'},`bar ${i+1}`),
+      e(PartEditor,{obj:p,onSet:(m)=>setN(b=>m(b.bars[i]))}))),
+    e('div',{className:'subhead'},'times'),
+    e('div',{className:'nested'}, e(Txt,{label:'value',value:body.times.value,onChange:v=>setN(b=>b.times.value=v)})),
+    e(Sel,{label:'shorter',value:body.shorter,onChange:v=>setN(b=>b.shorter=v),
+      options:[{value:'top',label:'top'},{value:'bottom',label:'bottom'}]}));
+  if(type==='comparison-as-sum') return e('div',null,
+    e('div',{className:'subhead'},'bars'),
+    body.bars.map((p,i)=> e('div',{className:'nested',key:i},
+      e('div',{className:'nlabel'},`bar ${i+1}`),
+      e(PartEditor,{obj:p,onSet:(m)=>setN(b=>m(b.bars[i]))}))),
+    e('div',{className:'subhead'},'diff'),
+    e('div',{className:'nested'}, e(PartEditor,{obj:body.diff,withLabel:false,onSet:(m)=>setN(b=>m(b.diff))})),
+    e('div',{className:'subhead'},'sum'),
+    e('div',{className:'nested'}, e(PartEditor,{obj:body.sum,withLabel:false,onSet:(m)=>setN(b=>m(b.sum))})),
+    e(Sel,{label:'shorter',value:body.shorter,onChange:v=>setN(b=>b.shorter=v),
+      options:[{value:'top',label:'top'},{value:'bottom',label:'bottom'}]}));
+  if(type==='comparison-md-sum') return e('div',null,
+    e('div',{className:'subhead'},'bars'),
+    body.bars.map((p,i)=> e('div',{className:'nested',key:i},
+      e('div',{className:'nlabel'},`bar ${i+1}`),
+      e(PartEditor,{obj:p,onSet:(m)=>setN(b=>m(b.bars[i]))}))),
+    e('div',{className:'subhead'},'times'),
+    e('div',{className:'nested'}, e(Txt,{label:'value',value:body.times.value,onChange:v=>setN(b=>b.times.value=v)})),
+    e('div',{className:'subhead'},'sum'),
+    e('div',{className:'nested'}, e(PartEditor,{obj:body.sum,withLabel:false,onSet:(m)=>setN(b=>m(b.sum))})),
+    e(Sel,{label:'shorter',value:body.shorter,onChange:v=>setN(b=>b.shorter=v),
+      options:[{value:'top',label:'top'},{value:'bottom',label:'bottom'}]}));
+  return null;
+}
+
+const CONSTITUENT_TYPES=['part-whole-2p','comparison-as','part-whole-md','comparison-md','comparison-as-sum','comparison-md-sum'];
+const CONSTITUENT_TEMPLATES={
+  'part-whole-2p':()=>({type:'part-whole-2p',parts:[blankPart(),blankPart()],whole:{value:'',has_bracket:'yes'},shorter:'first part'}),
+  'comparison-as':()=>({type:'comparison-as',bars:[blankBar(),blankBar()],diff:blankDiff(),shorter:'top'}),
+  'part-whole-md':()=>({type:'part-whole-md',unit_size:blankPart(),unit_num:{value:'',label:''},whole:{value:'',has_bracket:'yes'}}),
+  'comparison-md':()=>({type:'comparison-md',bars:[blankBar(),blankBar()],times:{value:''},shorter:'top'}),
+  'comparison-as-sum':()=>({type:'comparison-as-sum',bars:[blankBar(),blankBar()],diff:blankDiff(),shorter:'top',sum:blankSum()}),
+  'comparison-md-sum':()=>({type:'comparison-md-sum',bars:[blankBar(),blankBar()],times:{value:''},shorter:'top',sum:blankSum()}),
+};
+
+// combination: an ordered list of simple sub-models (min 2). No recursion.
+function CombinationBody({body, update}){
+  const setC=(mut)=>update(n=>mut(n.combination));
+  const cons=body.constituents||[];
+  return e('div',null,
+    cons.length<2 && e('div',{className:'warnline'},'combination needs at least two sub-models'),
+    cons.map((con,i)=> e('div',{className:'nested',key:i},
+      e('div',{className:'ci-head'},
+        e('span',{className:'ci-t'}, `sub-model ${i+1}`),
+        e('span',{style:{marginLeft:'auto',display:'flex',gap:'6px'}},
+          e('button',{className:'mini',disabled:i===0,
+            onClick:()=>setC(c=>{const a=c.constituents;[a[i-1],a[i]]=[a[i],a[i-1]];})},'↑'),
+          e('button',{className:'mini',disabled:i===cons.length-1,
+            onClick:()=>setC(c=>{const a=c.constituents;[a[i+1],a[i]]=[a[i],a[i+1]];})},'↓'),
+          e('button',{className:'mini',onClick:()=>setC(c=>c.constituents.splice(i,1))},'remove'))),
+      e(Sel,{label:'type',value:con.type,
+        onChange:t=>setC(c=>{ c.constituents[i]=CONSTITUENT_TEMPLATES[t](); }),
+        options:CONSTITUENT_TYPES.map(t=>({value:t,label:t}))}),
+      e(SimpleModelBody,{type:con.type,body:con,setBody:(mut)=>setC(c=>mut(c.constituents[i]))}))),
+    e('div',{className:'list-tools'},
+      e('button',{className:'mini',onClick:()=>setC(c=>c.constituents.push(CONSTITUENT_TEMPLATES['part-whole-2p']()))},'+ add sub-model')));
+}
+
+function OptionalSection({label, present, onToggle, children}){
+  return e('div',{className:'nested'},
+    e('label',{className:'chk',style:{marginBottom:present?'8px':0}},
+      e('input',{type:'checkbox',checked:present,onChange:ev=>onToggle(ev.target.checked)}),
+      `include ${label}`),
+    present && children);
+}
+
+// unclear: every component optional; toggled-off fields are dropped from the payload.
+function UnclearBody({body, update}){
+  const setU=(mut)=>update(n=>mut(n.unclear));
+  const has=(k)=>body[k]!==undefined && body[k]!==null;
+  const toggle=(k, tmpl)=>(on)=>setU(u=>{ if(on) u[k]=tmpl(); else delete u[k]; });
+  const bracketSel=(val,onCh)=>e(Sel,{label:'bracket',value:val,onChange:onCh,
+    options:[{value:'yes',label:'yes'},{value:'no',label:'no'}]});
+  return e('div',null,
+    e(OptionalSection,{label:'parts',present:Array.isArray(body.parts),onToggle:toggle('parts',()=>[blankPart()])},
+      Array.isArray(body.parts)&&e('div',null,
+        body.parts.map((p,i)=>e('div',{className:'nested',key:i},
+          e('div',{className:'nlabel'},`part ${i+1}`),
+          e(PartEditor,{obj:p,onSet:m=>setU(u=>m(u.parts[i]))}),
+          e('button',{className:'mini',onClick:()=>setU(u=>u.parts.splice(i,1))},'remove'))),
+        e('button',{className:'mini',onClick:()=>setU(u=>u.parts.push(blankPart()))},'+ part'))),
+    e(OptionalSection,{label:'bars',present:Array.isArray(body.bars),onToggle:toggle('bars',()=>[blankBar()])},
+      Array.isArray(body.bars)&&e('div',null,
+        body.bars.map((p,i)=>e('div',{className:'nested',key:i},
+          e('div',{className:'nlabel'},`bar ${i+1}`),
+          e(PartEditor,{obj:p,onSet:m=>setU(u=>m(u.bars[i]))}),
+          e('button',{className:'mini',onClick:()=>setU(u=>u.bars.splice(i,1))},'remove'))),
+        e('button',{className:'mini',onClick:()=>setU(u=>u.bars.push(blankBar()))},'+ bar'))),
+    e(OptionalSection,{label:'whole',present:has('whole'),onToggle:toggle('whole',()=>({value:'',has_bracket:'yes'}))},
+      has('whole')&&e('div',{className:'row'},
+        e(Txt,{label:'value',value:body.whole.value,onChange:v=>setU(u=>u.whole.value=v)}),
+        bracketSel(body.whole.has_bracket, v=>setU(u=>u.whole.has_bracket=v)))),
+    e(OptionalSection,{label:'unit_size',present:has('unit_size'),onToggle:toggle('unit_size',()=>blankPart())},
+      has('unit_size')&&e(PartEditor,{obj:body.unit_size,onSet:m=>setU(u=>m(u.unit_size))})),
+    e(OptionalSection,{label:'unit_num',present:has('unit_num'),onToggle:toggle('unit_num',()=>({value:'',label:''}))},
+      has('unit_num')&&e('div',{className:'row'},
+        e(Txt,{label:'value',value:body.unit_num.value,onChange:v=>setU(u=>u.unit_num.value=v)}),
+        e(Txt,{label:'label',value:body.unit_num.label,onChange:v=>setU(u=>u.unit_num.label=v)}))),
+    e(OptionalSection,{label:'diff',present:has('diff'),onToggle:toggle('diff',()=>blankBar())},
+      has('diff')&&e(PartEditor,{obj:body.diff,onSet:m=>setU(u=>m(u.diff))})),
+    e(OptionalSection,{label:'times',present:has('times'),onToggle:toggle('times',()=>({value:''}))},
+      has('times')&&e(Txt,{label:'value',value:body.times.value,onChange:v=>setU(u=>u.times.value=v)})),
+    e(OptionalSection,{label:'sum',present:has('sum'),onToggle:toggle('sum',()=>({value:'',has_bracket:'yes'}))},
+      has('sum')&&e('div',{className:'row'},
+        e(Txt,{label:'value',value:body.sum.value,onChange:v=>setU(u=>u.sum.value=v)}),
+        bracketSel(body.sum.has_bracket, v=>setU(u=>u.sum.has_bracket=v)))));
+}
+
+function ModelBody({type, body, update, registerError}){
+  const k=nestedKey(type);
+  const [jsonMode,setJsonMode]=useState(false);
+  if(CONSTITUENT_TYPES.includes(type))
+    return e(SimpleModelBody,{type,body,setBody:(mut)=>update(n=>mut(n[k]))});
+  // combination / unclear: structured by default, JSON fallback on toggle.
+  const toggleMode=()=>setJsonMode(m=>{ const nm=!m; if(!nm) registerError('model_nested',null); return nm; });
+  const structured = type==='combination'
+    ? e(CombinationBody,{body,update})
+    : e(UnclearBody,{body,update});
+  return e('div',null,
+    e('div',{className:'mode-toggle'},
+      e('button',{className:'mini',onClick:toggleMode},
+        jsonMode?'← structured editor':'edit as JSON (advanced)')),
+    jsonMode
+      ? e(JsonEditor,{label:`${type} (JSON)`,value:body,fieldKey:'model_nested',
+          registerError,onChange:(p)=>update(n=>{ n[k]=p; })})
+      : structured);
+}
+
+// ── region forms ──────────────────────────────────────────────────────────
+function ModelForm({form, update, registerError, threshold}){
+  const onType=(t)=>update(n=>{
+    for(const k of MODEL_TYPES.map(nestedKey)) delete n[k];
+    Object.assign(n, MODEL_TEMPLATES[t]());
+    n.model_type=t;
+  });
+  const k=nestedKey(form.model_type);
+  const body=form[k];
+  return e('div',null,
+    e('div',{className:'row'},
+      e(Sel,{label:'model type',value:form.model_type,onChange:onType,
+        options:MODEL_TYPES.map(t=>({value:t,label:t}))}),
+      e(Field,{label:'confidence'}, e('input',{type:'number',step:'0.01',min:'0',max:'1',
+        value:form.confidence??'',onChange:ev=>update(n=>n.confidence=ev.target.value)}))),
+    e(Txt,{label:'notes',value:form.notes,onChange:v=>update(n=>n.notes=v)}),
+    body!==undefined && e(ModelBody,{type:form.model_type,body,update,registerError}));
+}
+
+function CalcItem({calc, idx, update, remove, registerError}){
+  const setC=(mut)=>update(n=>{ mut(n.calculations[idx]); });
+  return e('div',{className:'calc-item'},
+    e('div',{className:'ci-head'},
+      e('span',{className:'ci-t'}, `calc ${idx+1}`),
+      e('span',{style:{marginLeft:'auto'}}, e('button',{className:'mini',onClick:remove},'remove'))),
+    e('div',{className:'row'},
+      e(Sel,{label:'operator',value:calc.operator,onChange:v=>setC(c=>c.operator=(v||null)),
+        options:[{value:'',label:'—'},{value:'+',label:'+'},{value:'-',label:'−'},{value:'*',label:'×'},{value:'/',label:'÷'}]}),
+      e(Num,{label:'operand 1',value:calc.operand_1,onChange:v=>setC(c=>c.operand_1=v)}),
+      e(Num,{label:'operand 2',value:calc.operand_2,onChange:v=>setC(c=>c.operand_2=v)}),
+      e(Num,{label:'result',value:calc.result,onChange:v=>setC(c=>c.result=v)})),
+    e('div',{className:'row'},
+      e(Txt,{label:'rename (comma-sep)',value:(calc.rename||[]).join(', '),
+        onChange:v=>setC(c=>c.rename=v.split(',').map(s=>s.trim()).filter((s,i,a)=>s!==''||i<a.length))}),
+      e(Field,{label:'confidence'}, e('input',{type:'number',step:'0.01',value:calc.confidence??'',
+        onChange:ev=>setC(c=>c.confidence=ev.target.value)}))),
+    e('div',{className:'row'},
+      e('div',{className:'field'}, e(Chk,{label:'has vertical',value:calc.has_vertical,onChange:v=>setC(c=>c.has_vertical=v)})),
+      e('div',{className:'field'}, e(Chk,{label:'has horizontal',value:calc.has_horizontal,onChange:v=>setC(c=>c.has_horizontal=v)}))),
+    e(Txt,{label:'raw working',value:calc.raw_working,onChange:v=>setC(c=>c.raw_working=v)}),
+    e(JsonEditor,{label:'partial_products (JSON)',value:calc.partial_products??[],fieldKey:`pp${idx}`,
+      registerError, onChange:p=>setC(c=>c.partial_products=p)}),
+    e(JsonEditor,{label:'long_div (JSON)',value:calc.long_div??[],fieldKey:`ld${idx}`,
+      registerError, onChange:p=>setC(c=>c.long_div=p)}));
+}
+function CalculationForm({form, update, registerError}){
+  const add=()=>update(n=>n.calculations.push({operator:null,operand_1:null,operand_2:null,result:null,
+    rename:[],partial_products:[],long_div:[],has_vertical:false,has_horizontal:false,raw_working:'',confidence:0}));
+  return e('div',null,
+    e(Txt,{label:'notes',value:form.notes,onChange:v=>update(n=>n.notes=v)}),
+    e('div',{className:'list-tools'}, e('button',{className:'mini',onClick:add},'+ add calculation')),
+    (form.calculations||[]).map((c,i)=> e(CalcItem,{key:i,calc:c,idx:i,update,registerError,
+      remove:()=>update(n=>n.calculations.splice(i,1))})));
+}
+
+function AnswerCandidate({ans, idx, update, remove}){
+  const setA=(m)=>update(n=>m(n.answers[idx]));
+  return e('div',{className:'nested'},
+    e('div',{className:'nlabel'},`answer ${idx+1}`),
+    e('div',{className:'row'},
+      e(Txt,{label:'label',value:ans.answer_label,onChange:v=>setA(a=>a.answer_label=v||null)}),
+      e(Field,{label:'flags'},
+        e(Chk,{label:'crossed out',value:ans.is_crossed_out,onChange:v=>setA(a=>a.is_crossed_out=v)}),
+        e(Chk,{label:'final answer',value:ans.is_final_answer,onChange:v=>setA(a=>a.is_final_answer=v)}))),
+    e('div',{className:'row'},
+      e(Txt,{label:'answer text',value:ans.answer_text,onChange:v=>setA(a=>a.answer_text=v)}),
+      e(Txt,{label:'answer value',value:ans.answer_value,onChange:v=>setA(a=>a.answer_value=v||null)})),
+    e(Txt,{label:'raw output',value:ans.raw_output,onChange:v=>setA(a=>a.raw_output=v)}),
+    e('div',{className:'row'},
+      e(Txt,{label:'location note',value:ans.location_note,onChange:v=>setA(a=>a.location_note=v||null)}),
+      e(Field,{label:'confidence'}, e('input',{type:'number',step:'0.01',value:ans.confidence??'',
+        onChange:ev=>setA(a=>a.confidence=ev.target.value)}))),
+    e('div',{className:'list-tools'}, e('button',{className:'mini',onClick:remove},'remove answer')));
+}
+
+function AnswerForm({form, update}){
+  const answers=form.answers||[];
+  const addAnswer=()=>update(n=>{
+    if(!Array.isArray(n.answers)) n.answers=[];
+    n.answers.push({answer_label:null,answer_text:'',answer_value:null,raw_output:'',
+      is_crossed_out:false,is_final_answer:true,location_note:null,confidence:0});
+  });
+  return e('div',null,
+    e('div',{className:'field'}, e(Chk,{label:'has answer',value:form.has_answer,onChange:v=>update(n=>n.has_answer=v)})),
+    e('div',{className:'subhead'},'primary answer'),
+    e(Txt,{label:'answer text',value:form.answer_text,onChange:v=>update(n=>n.answer_text=v)}),
+    e('div',{className:'row'},
+      e(Txt,{label:'answer value',value:form.answer_value,onChange:v=>update(n=>n.answer_value=v||null)}),
+      e(Field,{label:'confidence'}, e('input',{type:'number',step:'0.01',value:form.confidence??'',
+        onChange:ev=>update(n=>n.confidence=ev.target.value)}))),
+    e('div',{className:'subhead'},`answer candidates (${answers.length})`),
+    e('div',{className:'list-tools'}, e('button',{className:'mini',onClick:addAnswer},'+ add answer candidate')),
+    answers.map((a,i)=> e(AnswerCandidate,{key:i,ans:a,idx:i,update,
+      remove:()=>update(n=>n.answers.splice(i,1))})),
+    e(Txt,{label:'raw output (whole area)',value:form.raw_output,onChange:v=>update(n=>n.raw_output=v)}),
+    e(Txt,{label:'notes',value:form.notes,onChange:v=>update(n=>n.notes=v||null)}));
+}
+
+// payload builders: convert form-held strings to typed values
+function buildPayload(rtype, form){
+  const f=structuredClone(form);
+  if(rtype==='answer'){
+    f.confidence=floatOrNull(f.confidence);
+    (f.answers||[]).forEach(a=>{ a.confidence=floatOrNull(a.confidence); });
+  }
+  else if(rtype==='model'){ f.confidence=floatOrNull(f.confidence); }
+  else if(rtype==='calculation'){
+    (f.calculations||[]).forEach(c=>{
+      c.operand_1=numOrNull(c.operand_1); c.operand_2=numOrNull(c.operand_2);
+      c.result=numOrNull(c.result); c.confidence=floatOrNull(c.confidence);
+    });
+  }
+  return f;
+}
+
+// ── region card (crop/page + form + save/delete) ──────────────────────────
+function RegionCard({region, provider, paper, pid, threshold, cropVersion, onEditCrop, isEditingCrop, onSaved, onDeleted, onCancelDraft}){
+  const initForm=()=>structuredClone(region.extraction || blankExtractionFor(region.region_type, region.region_id));
+  const [form,setForm]=useState(initForm);
+  const [jsonErrors,setJsonErrors]=useState({});
+  const [saving,setSaving]=useState(false);
+  const [confirmDel,setConfirmDel]=useState(false);
+  const [msg,setMsg]=useState(null);
+  const [errs,setErrs]=useState(null);
+  useEffect(()=>{ setForm(initForm()); setMsg(null); setErrs(null); },[region.region_id, region.extraction]);
+  const update=useCallback((mut)=>setForm(prev=>{ const n=structuredClone(prev); mut(n); return n; }),[]);
+  const registerError=useCallback((k,v)=>setJsonErrors(p=>({...p,[k]:v})),[]);
+  const hasJsonErr=Object.values(jsonErrors).some(Boolean);
+
+  const save=async()=>{
+    setSaving(true); setMsg(null); setErrs(null);
+    const body=buildPayload(region.region_type, form);
+    const r=await api(`/api/papers/${paper}/problems/${pid}/regions/${region.region_id}?${qs({source:provider})}`,
+      {method:'PUT',body:JSON.stringify(body)});
+    setSaving(false);
+    if(r.ok){ setMsg('saved to ground truth'); onSaved && onSaved(r.data); }
+    else if(r.status===422){ setErrs(r.data.detail||[]); setMsg('validation failed'); }
+    else { setMsg((r.data&&r.data.detail)||`error ${r.status}`); }
+  };
+  const doDelete=async()=>{
+    setSaving(true);
+    const r=await api(`/api/papers/${paper}/problems/${pid}/regions/${region.region_id}?${qs({view:provider})}`,{method:'DELETE'});
+    setSaving(false); setConfirmDel(false);
+    if(r.ok){ onDeleted && onDeleted(r.data); } else { setMsg((r.data&&r.data.detail)||`delete failed (${r.status})`); }
+  };
+
+  // GT crops are re-baked under the same filename, so bust the cache by version.
+  const thumbSrc = region.crop_url && region.crop_url.includes('/gt-crop/')
+    ? bust(region.crop_url, cropVersion) : region.crop_url;
+  const cropThumb = thumbSrc
+    ? e('div',{className:'crop-thumb',title:region.crop_url.split('/').pop().split('?')[0]},
+        e('img',{src:thumbSrc,alt:`crop ${region.region_id}`}))
+    : e('div',{className:'crop-thumb empty',title:'no crop'}, region.is_draft?'new':'no crop');
+  const cropBtnLabel = isEditingCrop ? 'editing crop…'
+    : ((region.box_norm||region.llm_box_norm||region.crop_url) ? 'edit crop' : 'draw crop');
+
+  const ext=region.extraction||{};
+  const calcConf=()=>{
+    const cs=(ext.calculations||[]).map(c=>c&&c.confidence).filter(x=>typeof x==='number');
+    return cs.length? Math.min(...cs) : (typeof ext.confidence==='number'? ext.confidence : null);
+  };
+  const confVal = region.region_type==='calculation'? calcConf() : ext.confidence;
+  const flagged = confVal!=null && typeof confVal==='number' && confVal<threshold;
+  const typePill = {model:'tmodel',calculation:'tcalc',answer:'tanswer'}[region.region_type]||'muted';
+
+  const body = region.missing_extraction && !region.is_draft
+    ? e('div',{className:'empty'},'No extraction found for this crop.')
+    : e('div',null,
+        region.region_type==='model' && e(ModelForm,{form,update,registerError,threshold}),
+        region.region_type==='calculation' && e(CalculationForm,{form,update,registerError}),
+        region.region_type==='answer' && e(AnswerForm,{form,update}));
+
+  return e('div',{className:'card t-'+region.region_type+(flagged?' flagged':'')+(isEditingCrop?' editing-crop':'')},
+    e('div',{className:'card-head'},
+      cropThumb,
+      e('span',{className:'rid'}, region.region_id),
+      e('span',{className:'pill '+typePill}, region.region_type),
+      e('div',{className:'head-right'},
+        flagged && e('span',{className:'flagbadge'},'⚑ low confidence'),
+        region.is_draft && e('span',{className:'pill warn'},'unsaved'),
+        region.added && !region.is_draft && e('span',{className:'pill muted'},'added'),
+        region.fallback_match && e('span',{className:'pill warn'},'positional match'),
+        region.verified && e('span',{className:'pill verified'},'ground truth ✓'),
+        confVal!==undefined && confVal!==null && e(Meter,{value:confVal,threshold}))),
+    e('div',{className:'card-body'}, body),
+    e('div',{className:'actions'},
+      e('button',{className:'btn primary',disabled:saving||hasJsonErr,onClick:save}, saving?'saving…':'save to ground truth'),
+      e('button',{className:'btn ghost',onClick:()=>setForm(initForm())},'reset'),
+      onEditCrop && e('button',{className:'btn ghost'+(isEditingCrop?' primary':''),
+        onClick:()=>onEditCrop(region)}, cropBtnLabel),
+      region.is_draft
+        ? e('button',{className:'btn ghost',onClick:onCancelDraft},'cancel')
+        : (region.in_ground_truth && (confirmDel
+            ? e('span',{style:{display:'inline-flex',gap:'6px',alignItems:'center'}},
+                e('span',{className:'save-msg err'},'delete from ground truth?'),
+                e('button',{className:'btn',onClick:doDelete,disabled:saving},'yes, delete'),
+                e('button',{className:'btn ghost',onClick:()=>setConfirmDel(false)},'no'))
+            : e('button',{className:'btn ghost',onClick:()=>setConfirmDel(true)},'delete'))),
+      hasJsonErr && e('span',{className:'save-msg err'},'fix JSON before saving'),
+      msg && e('span',{className:'save-msg '+(errs?'err':(msg.startsWith('saved')?'ok':'err'))}, msg)),
+    errs && errs.length>0 && e('div',{className:'errlist'},
+      errs.map((er,i)=> e('div',{key:i}, `${(er.loc||[]).join('.')}: ${er.msg}`))));
+}
+
+// ── metadata editor ───────────────────────────────────────────────────────
+function MetadataCard({provider, paper, data, threshold, onSaved}){
+  const [form,setForm]=useState(()=>structuredClone(data.metadata|| {confidence:0,reason:'',student_mark:null,
+    student_mark_source:'unknown',test_type:'unknown',duration_minutes:null,start_time:null,end_time:null,
+    number_of_questions:null,instruction_summary:'',total_pages:null,evidence:''}));
+  const [saving,setSaving]=useState(false); const [msg,setMsg]=useState(null); const [errs,setErrs]=useState(null);
+  useEffect(()=>{ setForm(structuredClone(data.metadata || {confidence:0,reason:'',student_mark:null,
+    student_mark_source:'unknown',test_type:'unknown',duration_minutes:null,start_time:null,end_time:null,
+    number_of_questions:null,instruction_summary:'',total_pages:null,evidence:''}));
+    setMsg(null); setErrs(null); },[provider,paper,data.metadata]);
+  const update=(mut)=>setForm(prev=>{const n=structuredClone(prev);mut(n);return n;});
+  const save=async()=>{
+    setSaving(true); setMsg(null); setErrs(null);
+    const body=structuredClone(form);
+    body.confidence=floatOrNull(body.confidence); body.duration_minutes=numOrNull(body.duration_minutes);
+    body.number_of_questions=numOrNull(body.number_of_questions); body.total_pages=numOrNull(body.total_pages);
+    const r=await api(`/api/papers/${paper}/metadata?${qs({source:provider})}`,{method:'PUT',body:JSON.stringify(body)});
+    setSaving(false);
+    if(r.ok){ setMsg('saved to ground truth'); onSaved&&onSaved(); }
+    else if(r.status===422){ setErrs(r.data.detail||[]); setMsg('validation failed'); }
+    else setMsg((r.data&&r.data.detail)||`error ${r.status}`);
+  };
+  if(!data.metadata && !form) return null;
+  return e('div',{className:'card'},
+    e('div',{className:'card-head'},
+      e('span',{className:'rid'},'metadata'),
+      e('span',{className:'rtype'},'cover page'),
+      e('div',{className:'head-right'},
+        data.metadata_flags && data.metadata_flags.length>0 && e('span',{className:'pill low'},'low confidence'),
+        e(Meter,{value:form.confidence==null?null:parseFloat(form.confidence),threshold}))),
+    e('div',{style:{padding:'14px'}},
+      data.cover_page_url && e('details',{className:'page-d',open:true},
+        e('summary',null,'cover page'),
+        e('img',{src:data.cover_page_url,className:'pageimg',alt:'cover page'})),
+      e('div',{className:'row'},
+        e(Txt,{label:'student mark (anonymous — no real names)',value:form.student_mark,onChange:v=>update(n=>n.student_mark=v||null)}),
+        e(Sel,{label:'mark source',value:form.student_mark_source,onChange:v=>update(n=>n.student_mark_source=v),
+          options:[{value:'visible_on_page',label:'visible_on_page'},{value:'file_name',label:'file_name'},{value:'folder_name',label:'folder_name'},{value:'unknown',label:'unknown'}]}),
+        e(Sel,{label:'test type',value:form.test_type,onChange:v=>update(n=>n.test_type=v),
+          options:[{value:'pre_test',label:'pre_test'},{value:'post_test',label:'post_test'},{value:'unknown',label:'unknown'}]})),
+      e('div',{className:'row'},
+        e(Num,{label:'duration (min)',value:form.duration_minutes,onChange:v=>update(n=>n.duration_minutes=v)}),
+        e(Txt,{label:'start time (as written)',value:form.start_time,onChange:v=>update(n=>n.start_time=v||null)}),
+        e(Txt,{label:'end time (as written)',value:form.end_time,onChange:v=>update(n=>n.end_time=v||null)})),
+      e('div',{className:'row'},
+        e(Num,{label:'num questions',value:form.number_of_questions,onChange:v=>update(n=>n.number_of_questions=v)}),
+        e(Num,{label:'total pages',value:form.total_pages,onChange:v=>update(n=>n.total_pages=v)}),
+        e(Field,{label:'confidence'}, e('input',{type:'number',step:'0.01',value:form.confidence??'',
+          onChange:ev=>update(n=>n.confidence=ev.target.value)}))),
+      e(Txt,{label:'instruction summary',value:form.instruction_summary,onChange:v=>update(n=>n.instruction_summary=v)}),
+      e(Txt,{label:'evidence',value:form.evidence,onChange:v=>update(n=>n.evidence=v)}),
+      e(Txt,{label:'reason',value:form.reason,onChange:v=>update(n=>n.reason=v)})),
+    e('div',{className:'actions'},
+      e('button',{className:'btn primary',disabled:saving,onClick:save}, saving?'saving…':'save metadata'),
+      e(GroundTruthView,{url:`/api/papers/${paper}/ground-truth/metadata`,render:gtMetaRender}),
+      msg && e('span',{className:'save-msg '+(msg.startsWith('saved')?'ok':'err')}, msg)),
+    errs&&errs.length>0&&e('div',{className:'errlist'}, errs.map((er,i)=>e('div',{key:i},`${(er.loc||[]).join('.')}: ${er.msg}`))));
+}
+
+// ── ground-truth read-only viewer ─────────────────────────────────────────
+function GroundTruthView({url, render, label='view ground truth'}){
+  const [open,setOpen]=useState(false);
+  const [data,setData]=useState(null);
+  const [loading,setLoading]=useState(false);
+  const toggle=async()=>{
+    const willOpen=!open; setOpen(willOpen);
+    if(willOpen){ setLoading(true); const r=await api(url); setData(r.ok?r.data:null); setLoading(false); }
+  };
+  return e('div',{className:'gt-view'},
+    e('button',{className:'mini',onClick:toggle}, open?'hide ground truth':label),
+    open && e('div',{className:'gt-body'},
+      loading? e('div',{className:'empty'},'loading…') : render(data)));
+}
+const gtProblemRender=(d)=>{
+  if(!d || !d.exists) return e('div',{className:'empty'},'No ground truth saved for this problem yet.');
+  const p=d.provenance||{};
+  return e('div',null,
+    e('div',{className:'gt-prov'},
+      `seeded from ${p.seeded_from||'—'} · verified: ${(p.edited_regions||[]).join(', ')||'—'} · ${p.reviewed_at||''}`),
+    e('pre',{className:'gt-json'}, JSON.stringify(d.problem,null,2)));
+};
+const gtMetaRender=(d)=>{
+  if(!d || !d.exists) return e('div',{className:'empty'},'No ground truth metadata saved yet.');
+  const p=d.provenance||{};
+  return e('div',null,
+    e('div',{className:'gt-prov'}, `seeded from ${p.seeded_from||'—'} · ${p.reviewed_at||''}`),
+    e('pre',{className:'gt-json'}, JSON.stringify(d.metadata,null,2)));
+};
+
+// ── crop box editor: draw / drag / resize a normalized box over the page ──
+const HANDLES=['nw','n','ne','e','se','s','sw','w'];
+const clamp01=(x)=>Math.max(0,Math.min(1,x));
+const typeShort=(t)=> t==='calculation' ? 'calc' : t;
+const MIN_BOX=0.01;
+
+function CropOverlay({regions, active, box, setBox}){
+  const ref=useRef(null);
+  const drag=useRef(null);
+  const norm=(ev)=>{ const r=ref.current.getBoundingClientRect();
+    return [clamp01((ev.clientX-r.left)/r.width), clamp01((ev.clientY-r.top)/r.height)]; };
+
+  const onMove=(ev)=>{ const d=drag.current; if(!d) return;
+    const [nx,ny]=norm(ev);
+    if(d.mode==='draw'){
+      setBox([Math.min(d.sx,nx),Math.min(d.sy,ny),Math.max(d.sx,nx),Math.max(d.sy,ny)]); return;
+    }
+    if(d.mode==='move'){
+      const [x0,y0,x1,y1]=d.start; let dx=nx-d.sx, dy=ny-d.sy;
+      dx=Math.max(-x0,Math.min(dx,1-x1)); dy=Math.max(-y0,Math.min(dy,1-y1));
+      setBox([x0+dx,y0+dy,x1+dx,y1+dy]); return;
+    }
+    let [x0,y0,x1,y1]=d.start;          // resize: d.mode is a handle id like 'nw'
+    if(d.mode.includes('w')) x0=Math.min(nx, x1-MIN_BOX);
+    if(d.mode.includes('e')) x1=Math.max(nx, x0+MIN_BOX);
+    if(d.mode.includes('n')) y0=Math.min(ny, y1-MIN_BOX);
+    if(d.mode.includes('s')) y1=Math.max(ny, y0+MIN_BOX);
+    setBox([clamp01(x0),clamp01(y0),clamp01(x1),clamp01(y1)]);
+  };
+  const onUp=()=>{ drag.current=null;
+    window.removeEventListener('mousemove',onMove);
+    window.removeEventListener('mouseup',onUp); };
+  const begin=(ev,mode)=>{ ev.preventDefault(); ev.stopPropagation();
+    const [nx,ny]=norm(ev);
+    drag.current={mode, sx:nx, sy:ny, start: box?[...box]:null};
+    window.addEventListener('mousemove',onMove);
+    window.addEventListener('mouseup',onUp); };
+
+  const drawing = active && !box;
+  const pct=(b)=>({left:(b[0]*100)+'%',top:(b[1]*100)+'%',
+                   width:((b[2]-b[0])*100)+'%',height:((b[3]-b[1])*100)+'%'});
+
+  return e('div',{ref,className:'crop-layer'+(drawing?' drawing':''),
+      style:{pointerEvents: active?'auto':'none'},
+      onMouseDown:(ev)=>{ if(drawing) begin(ev,'draw'); }},
+    regions.filter(r=>r.box_norm && (!active || r.region_id!==active.region_id)).map(r=>
+      e('div',{key:r.region_id,className:'crop-box context t-'+typeShort(r.region_type),style:pct(r.box_norm)},
+        e('span',{className:'crop-tag'}, r.region_id))),
+    active && box && e('div',{className:'crop-box active t-'+typeShort(active.region_type),style:pct(box),
+        onMouseDown:(ev)=>begin(ev,'move')},
+      e('span',{className:'crop-tag'}, active.region_id),
+      HANDLES.map(h=> e('div',{key:h,className:'crop-handle ch-'+h,
+        onMouseDown:(ev)=>begin(ev,h)}))));
+}
+
+// ── pinned page pane: clean / detected toggle + zoom & pan ────────────────
+function PagePane({pageUrl, annotatedUrl, pid, regions, activeCrop, llmBox, onCommitBox, onCancelCrop, busy, cropVersion}){
+  const hasAnno = !!annotatedUrl;
+  const [tab,setTab]=useState(hasAnno?'annotated':'clean');
+  const [scale,setScale]=useState(1);
+  const [off,setOff]=useState({x:0,y:0});
+  const drag=useRef(null);
+  const [dragging,setDragging]=useState(false);
+  const [liveBox,setLiveBox]=useState(null);
+  const editing=!!activeCrop;
+  // Editing forces the clean page (no annotated overlay to fight the boxes).
+  const src = (tab==='annotated' && !editing) ? bust(annotatedUrl, cropVersion) : pageUrl;
+  const clamp=(s)=>Math.min(5,Math.max(1,s));
+  const reset=()=>{ setScale(1); setOff({x:0,y:0}); };
+  useEffect(()=>{ reset(); },[tab,pid]);
+  // Seed the working box whenever the active target changes.
+  useEffect(()=>{ setLiveBox(activeCrop ? (activeCrop.box_norm||null) : null); },[activeCrop]);
+  const onWheel=(ev)=>{ ev.preventDefault(); setScale(s=>clamp(s*(ev.deltaY<0?1.12:0.9))); };
+  const onDown=(ev)=>{ if(editing||scale<=1)return; drag.current={x:ev.clientX,y:ev.clientY,ox:off.x,oy:off.y}; setDragging(true); };
+  const onMove=(ev)=>{ if(!drag.current)return;
+    setOff({x:drag.current.ox+(ev.clientX-drag.current.x), y:drag.current.oy+(ev.clientY-drag.current.y)}); };
+  const onUp=()=>{ drag.current=null; setDragging(false); };
+  const frameCls='page-frame '+(!editing&&scale>1?(dragging?'grabbing':'grab'):'');
+  return e('div',{className:'page-pane'},
+    e('div',{className:'page-head'},
+      e('span',{className:'page-title'}, `problem ${pid} · page`),
+      e('div',{className:'page-tabs'},
+        e('button',{className:'page-tab'+(tab==='annotated'?' on':''),disabled:!hasAnno||editing,
+          title:hasAnno?'detected regions overlaid':'no detection overlay for this view',
+          onClick:()=>setTab('annotated')},'detected'),
+        e('button',{className:'page-tab'+(tab==='clean'||editing?' on':''),onClick:()=>setTab('clean')},'clean'))),
+    e('div',{className:frameCls,onWheel,onMouseDown:onDown,onMouseMove:onMove,onMouseUp:onUp,onMouseLeave:onUp},
+      src
+        ? e('div',{className:'page-stage',
+            style:{transform:`translate(${off.x}px,${off.y}px) scale(${scale})`}},
+            e('img',{src,className:'page-img',alt:`problem ${pid} ${tab} page`,draggable:false}),
+            editing && e(CropOverlay,{regions, active:activeCrop, box:liveBox, setBox:setLiveBox}))
+        : e('div',{className:'empty'},'No page image for this problem.')),
+    editing && e('div',{className:'crop-toolbar'},
+      e('span',{className:'ct-label'}, (liveBox?'editing crop · ':'draw crop · ')+activeCrop.region_id),
+      !liveBox && e('span',{className:'crop-draw-hint'},'drag on the page to draw a box'),
+      e('span',{className:'spacer'}),
+      llmBox && e('button',{className:'btn tiny ghost',onClick:()=>setLiveBox([...llmBox])},'reset to LLM box'),
+      e('button',{className:'btn tiny ghost',onClick:onCancelCrop},'cancel'),
+      e('button',{className:'btn tiny primary',disabled:!liveBox||busy,
+        onClick:()=>onCommitBox(activeCrop.region_id, liveBox)}, busy?'saving…':'save crop')),
+    e('div',{className:'page-zoom'},
+      e('button',{className:'zbtn',onClick:()=>setScale(s=>clamp(s*0.83)),'aria-label':'zoom out'},'−'),
+      e('span',{className:'zlbl'}, `${Math.round(scale*100)}%`),
+      e('button',{className:'zbtn',onClick:()=>setScale(s=>clamp(s*1.2)),'aria-label':'zoom in'},'+'),
+      e('button',{className:'zbtn',style:{width:'auto',padding:'0 9px',fontSize:'12px'},onClick:reset,
+        'aria-label':'reset zoom'},'reset'),
+      e('span',{className:'zhint'}, editing?'pan disabled while editing':(scale>1?'drag to pan':'scroll to zoom'))));
+}
+
+// ── problem view ──────────────────────────────────────────────────────────
+function ProblemView({provider, paper, pid, gtName, threshold, onChanged}){
+  const [data,setData]=useState(null);
+  const [loading,setLoading]=useState(true);
+  const [drafts,setDrafts]=useState([]);
+  const [seedWith,setSeedWith]=useState('');
+  const [activeCrop,setActiveCrop]=useState(null);
+  const [cropVersion,setCropVersion]=useState(0);
+  const [cropBusy,setCropBusy]=useState(false);
+  const isGT = provider===gtName;
+
+  const reload=useCallback(()=>{ setLoading(true);
+    api(`/api/providers/${provider}/papers/${paper}/problems/${pid}`).then(r=>{
+      setData(r.ok?r.data:null); setLoading(false); onChanged&&onChanged(); }); },[provider,paper,pid]);
+  useEffect(()=>{ setDrafts([]); setActiveCrop(null); reload(); },[provider,paper,pid]);
+
+  if(loading && !data) return e('div',{className:'empty'},'loading problem…');
+  if(!data) return e('div',{className:'empty'},'Could not load this problem.');
+
+  // Client-side drafts win over the backend's geometry-only draft of the same
+  // id, so a region the reviewer is actively drafting renders exactly once.
+  const draftIds=new Set(drafts.map(d=>d.region_id));
+  const baseRegions=data.regions.filter(r=>!draftIds.has(r.region_id));
+  const cards=[...baseRegions, ...drafts];
+  const overlayRegions=cards.map(r=>({region_id:r.region_id,region_type:r.region_type,box_norm:r.box_norm||null}));
+
+  const existingIds=cards.map(r=>r.region_id);
+  const addRegion=(rtype)=>setDrafts(d=>[...d, draftRegion(rtype, nextAddedId([...existingIds], rtype))]);
+  const removeDraft=(rid)=>setDrafts(d=>d.filter(x=>x.region_id!==rid));
+  const afterChange=(updated)=>{ if(updated) setData(updated); else reload(); onChanged&&onChanged(); };
+
+  const startCrop=(region)=>setActiveCrop({region_id:region.region_id, region_type:region.region_type,
+    box_norm: region.box_norm||region.llm_box_norm||null, llm_box_norm: region.llm_box_norm||null});
+
+  const commitBox=async(region_id, box_norm)=>{
+    setCropBusy(true);
+    const r=await api(`/api/papers/${paper}/problems/${pid}/regions/${region_id}/crop?${qs({source:provider})}`,
+      {method:'PUT',body:JSON.stringify({box_norm})});
+    setCropBusy(false);
+    if(!r.ok){ const d=r.data&&r.data.detail;
+      alert((Array.isArray(d)? d.map(x=>x.msg).join('; ') : d) || `crop save failed (${r.status})`); return; }
+    setCropVersion(v=>v+1);
+    setActiveCrop(null);
+    const cu=`/api/papers/${paper}/problems/${pid}/gt-crop/${region_id}.png`;
+    if(draftIds.has(region_id)){
+      // Patch the unsaved draft so its thumbnail + remembered box update,
+      // without pulling the backend's parallel draft into view.
+      setDrafts(ds=>ds.map(d=> d.region_id===region_id? {...d, box_norm, crop_url:cu} : d));
+    } else {
+      // Patch box_norm in place, preserving the extraction object identity so
+      // the card's form does NOT reset (no loss of in-progress edits).
+      setData(prev=> prev? {...prev, regions: prev.regions.map(rg=>
+        rg.region_id===region_id? {...rg, box_norm} : rg)} : prev);
+    }
+  };
+
+  const seedProviders=data.seed_providers||[];
+  const showSeed = isGT && !data.ground_truth_saved && seedProviders.length>0;
+  const doSeed=async()=>{ const src=seedWith||seedProviders[0];
+    const r=await api(`/api/papers/${paper}/problems/${pid}/seed?${qs({source:src})}`,{method:'POST'});
+    if(r.ok){ setData(r.data); onChanged&&onChanged(); } };
+
+  const cardProps=(rg)=>({region:rg,provider,paper,pid,threshold,cropVersion,
+    onEditCrop:startCrop, isEditingCrop:!!activeCrop && activeCrop.region_id===rg.region_id});
+
+  return e('div',null,
+    e('div',{className:'probtools'},
+      e('span',{className:'mono',style:{fontSize:'12px',color:'var(--muted)'}},
+        isGT?'editing ground truth':`reviewing ${provider}`),
+      !isGT && e(GroundTruthView,{url:`/api/papers/${paper}/ground-truth/problems/${pid}`,render:gtProblemRender})),
+
+    e('div',{className:'pv-split'},
+      e(PagePane,{pageUrl:data.page_url,annotatedUrl:data.annotated_page_url,pid,
+        regions:overlayRegions, activeCrop, llmBox:activeCrop&&activeCrop.llm_box_norm,
+        onCommitBox:commitBox, onCancelCrop:()=>setActiveCrop(null), busy:cropBusy, cropVersion}),
+      e('div',{className:'ledger'},
+        showSeed && e('div',{className:'seedbar'},
+          e('span',null,'No ground truth yet for this problem.'),
+          e('select',{value:seedWith,onChange:ev=>setSeedWith(ev.target.value)},
+            seedProviders.map(p=>e('option',{key:p,value:p},p))),
+          e('button',{className:'btn',onClick:doSeed},'seed from model'),
+          e('span',{className:'meta-info'},'…or add regions below')),
+
+        e('div',{className:'addbar'},
+          e('span',{style:{fontSize:'12px',color:'var(--muted)'}},'add region:'),
+          e('button',{className:'mini',onClick:()=>addRegion('model')},'+ model'),
+          e('button',{className:'mini',onClick:()=>addRegion('calculation')},'+ calculation'),
+          e('button',{className:'mini',onClick:()=>addRegion('answer')},'+ answer')),
+
+        cards.length===0 && e('div',{className:'empty'},
+          isGT?'No ground-truth regions yet. Seed from a model or add regions above.':'No crops detected for this problem.'),
+
+        baseRegions.map(rg=> e(RegionCard,{key:rg.region_id,...cardProps(rg),
+          onSaved:afterChange, onDeleted:afterChange})),
+        drafts.map(d=> e(RegionCard,{key:d.region_id,...cardProps(d),
+          onSaved:(updated)=>{ removeDraft(d.region_id); afterChange(updated); },
+          onCancelDraft:()=>removeDraft(d.region_id)})))));
+}
+
+// ── app ───────────────────────────────────────────────────────────────────
+function App(){
+  const [health,setHealth]=useState(null);
+  const [providers,setProviders]=useState([]);
+  const [gtName,setGtName]=useState('ground_truth');
+  const [provider,setProvider]=useState('');
+  const [papers,setPapers]=useState([]);
+  const [paper,setPaper]=useState('');
+  const [paperData,setPaperData]=useState(null);
+  const [view,setView]=useState({kind:'none'});   // {kind:'metadata'} | {kind:'problem',pid}
+  const [exportMsg,setExportMsg]=useState(null);
+
+  useEffect(()=>{ api('/api/health').then(r=>setHealth(r.data));
+    api('/api/providers').then(r=>{ const d=r.data||{}; const ps=d.providers||[];
+      setProviders(ps); if(d.ground_truth)setGtName(d.ground_truth); if(ps[0])setProvider(ps[0]); }); },[]);
+  useEffect(()=>{ if(!provider){setPapers([]);return;}
+    api(`/api/providers/${provider}/papers`).then(r=>{ const ps=((r.data&&r.data.papers)||[]).map(x=>x.paper);
+      setPapers(ps); setPaper(ps[0]||''); }); },[provider]);
+  const loadPaper=useCallback(()=>{ if(!provider||!paper)return;
+    api(`/api/providers/${provider}/papers/${paper}`).then(r=>setPaperData(r.data)); },[provider,paper]);
+  useEffect(()=>{ loadPaper(); setView({kind:'metadata'}); },[provider,paper]);
+
+  const threshold=(paperData&&paperData.confidence_threshold)??(health&&health.confidence_threshold)??0.5;
+
+  const doExport=async()=>{ setExportMsg('exporting…');
+    const r=await api(`/api/papers/${paper}/export`,{method:'POST'});
+    setExportMsg(r.ok
+      ? `exported ${r.data.problems} problem(s) → ground_truth/${paper}/results.json`
+      : r.status===404 ? 'nothing to export yet — save a region first'
+      : `export failed (${r.status})`);
+    setTimeout(()=>setExportMsg(null), 6000); };
+
+  return e('div',null,
+    e('div',{className:'topbar'},
+      e('span',{className:'title'},'MWP extraction review'),
+      e('span',null, e('label',null,'model'),
+        e('select',{value:provider,onChange:ev=>setProvider(ev.target.value)},
+          providers.length===0? e('option',{value:''},'no providers')
+            : providers.map(p=>e('option',{key:p,value:p},p)))),
+      e('span',null, e('label',null,'paper'),
+        e('select',{value:paper,onChange:ev=>setPaper(ev.target.value)},
+          papers.length===0? e('option',{value:''},'—')
+            : papers.map(p=>e('option',{key:p,value:p},p)))),
+      e('span',{className:'spacer'}),
+      exportMsg && e('span',{className:'meta-info',style:{marginRight:'8px'}}, exportMsg),
+      e('button',{className:'btn',onClick:doExport,
+        disabled:!paper||!(paperData&&paperData.ground_truth_exists)||exportMsg==='exporting…',
+        title:(paperData&&!paperData.ground_truth_exists)?'save at least one region first':''},
+        'export ground truth'),
+      health && e('span',{className:'meta-info'}, `reviewer: ${health.reviewer} · flag < ${threshold}`)),
+
+    e('div',{className:'layout'},
+      e('div',{className:'rail'},
+        e('h3',null,'cover'),
+        e('div',{className:'rail-item'+(view.kind==='metadata'?' active':''),onClick:()=>setView({kind:'metadata'})},
+          e('span',{className:'pid'},'metadata'),
+          e('span',{className:'badges'},
+            paperData&&paperData.metadata_flags&&paperData.metadata_flags.length>0 && e('span',{className:'pill low'},'low'))),
+        e('h3',null,'problems'),
+        paperData&&paperData.problems&&paperData.problems.length>0 && (function(){
+          const tot=paperData.problems.length;
+          const done=paperData.problems.filter(p=>p.ground_truth_saved).length;
+          return e('div',{className:'rail-prog'},
+            `${done}/${tot} verified`,
+            e('div',{className:'ptrack'}, e('div',{className:'pfill',style:{width:`${tot?Math.round(done/tot*100):0}%`}})));
+        })(),
+        paperData&&paperData.problems? paperData.problems.map(p=>
+          e('div',{key:p.problem_id,
+            className:'rail-item'+(view.kind==='problem'&&view.pid===p.problem_id?' active':''),
+            onClick:()=>setView({kind:'problem',pid:p.problem_id})},
+            e('span',{className:'pid'}, `problem ${p.problem_id}`),
+            e('span',{className:'badges'},
+              p.low_confidence_count>0 && e('span',{className:'pill low'}, String(p.low_confidence_count)),
+              p.ground_truth_saved && e('span',{className:'pill verified'},'✓')))
+        ) : e('div',{className:'empty'},'—')),
+
+      e('div',{className:'main'},
+        e('div',{className:'crumbs'},
+          provider&&paper? `${provider} / ${paper}${paperData&&paperData.ground_truth_exists?' · ground truth started':''}` : 'select a model and paper'),
+        (!provider||!paper) && e('div',{className:'empty'},'No paper selected.'),
+        provider&&paper&&view.kind==='metadata'&&paperData &&
+          e(MetadataCard,{provider,paper,data:paperData,threshold,onSaved:loadPaper}),
+        provider&&paper&&view.kind==='problem' &&
+          e(ProblemView,{provider,paper,pid:view.pid,gtName,threshold,onChanged:loadPaper}))));
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(e(App));
+</script>
+</body>
+</html>
